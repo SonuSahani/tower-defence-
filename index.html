@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Kingdom Siege — Tower Defense</title>
+<style>
+  :root{
+    --wood:#3a2a1a; --wood2:#2a1d12; --parch:#f3e6c8; --parch2:#e6d2a6;
+    --gold:#f2c14e; --gold2:#d99b2b; --ink:#2a1d12; --accent:#7fb069;
+    --danger:#d1495b; --blue:#4a7fb0; --panelbg:rgba(36,25,15,0.92);
+    --line:#6b4f30;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#0c1410;
+    font-family:'Trebuchet MS','Segoe UI',system-ui,sans-serif;color:var(--parch);user-select:none;}
+  #app{position:fixed;inset:0;}
+  canvas{display:block;}
+
+  /* ---------- HUD ---------- */
+  #hud{position:fixed;top:0;left:0;right:0;display:flex;gap:10px;align-items:center;
+    padding:8px 12px;pointer-events:none;z-index:20;}
+  .badge{pointer-events:auto;background:var(--panelbg);border:2px solid var(--line);
+    border-radius:10px;padding:6px 12px;display:flex;align-items:center;gap:8px;
+    font-weight:bold;box-shadow:0 3px 10px rgba(0,0,0,.4);min-width:64px;justify-content:center;}
+  .badge .ic{font-size:18px;}
+  .badge.gold{color:var(--gold);}
+  .badge.crystal{color:#8fd3ff;}
+  .badge.token{color:#ffb0e0;}
+  .badge.lives{color:#ff8a7a;}
+  .badge.wave{color:var(--parch);}
+  .spacer{flex:1;}
+  .btn{pointer-events:auto;cursor:pointer;background:linear-gradient(#5a4128,#3a2a1a);
+    border:2px solid var(--line);border-radius:10px;padding:8px 14px;color:var(--parch);
+    font-weight:bold;box-shadow:0 3px 0 #1d140b;transition:transform .05s, filter .1s;}
+  .btn:hover{filter:brightness(1.12);}
+  .btn:active{transform:translateY(2px);box-shadow:0 1px 0 #1d140b;}
+  .btn.primary{background:linear-gradient(var(--gold),var(--gold2));color:#3a2a1a;}
+  .btn.danger{background:linear-gradient(#e06576,#b53547);color:#fff;}
+  .btn.small{padding:5px 9px;font-size:13px;}
+  .btn:disabled{opacity:.45;cursor:not-allowed;filter:grayscale(.5);}
+
+  /* ---------- Tower dock ---------- */
+  #dock{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;gap:8px;
+    padding:10px;z-index:20;pointer-events:none;flex-wrap:wrap;}
+  .tower-card{pointer-events:auto;cursor:pointer;width:76px;background:var(--panelbg);
+    border:2px solid var(--line);border-radius:12px;padding:6px 4px;text-align:center;
+    box-shadow:0 4px 10px rgba(0,0,0,.45);transition:transform .08s,border-color .1s;position:relative;}
+  .tower-card:hover{transform:translateY(-4px);}
+  .tower-card.sel{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold),0 4px 10px rgba(0,0,0,.5);}
+  .tower-card.locked{opacity:.4;filter:grayscale(.7);cursor:not-allowed;}
+  .tower-card .ti{font-size:26px;line-height:1.1;}
+  .tower-card .tn{font-size:11px;font-weight:bold;margin-top:2px;}
+  .tower-card .tc{font-size:11px;color:var(--gold);font-weight:bold;}
+
+  /* ---------- Side ability rail ---------- */
+  #abilityRail{position:fixed;right:10px;bottom:96px;display:flex;flex-direction:column;gap:8px;z-index:20;}
+  .ability{pointer-events:auto;cursor:pointer;width:58px;height:58px;border-radius:12px;
+    background:var(--panelbg);border:2px solid var(--line);display:flex;align-items:center;
+    justify-content:center;font-size:26px;position:relative;overflow:hidden;box-shadow:0 4px 10px rgba(0,0,0,.45);}
+  .ability.sel{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold);}
+  .ability .cd{position:absolute;inset:0;background:rgba(10,8,4,.78);display:flex;align-items:center;
+    justify-content:center;font-size:16px;font-weight:bold;color:#fff;}
+  .ability.locked{opacity:.35;}
+  .ability .lvl{position:absolute;bottom:2px;right:4px;font-size:10px;color:var(--gold);font-weight:bold;}
+
+  /* ---------- Build / Upgrade panel ---------- */
+  #sidePanel{position:fixed;left:10px;top:64px;width:248px;background:var(--panelbg);
+    border:2px solid var(--line);border-radius:14px;padding:12px;z-index:25;display:none;
+    box-shadow:0 8px 24px rgba(0,0,0,.5);}
+  #sidePanel h3{margin:0 0 6px;color:var(--gold);font-size:16px;}
+  #sidePanel .stat{display:flex;justify-content:space-between;font-size:13px;margin:3px 0;color:var(--parch2);}
+  #sidePanel .stat b{color:var(--parch);}
+  .divider{height:2px;background:var(--line);margin:8px 0;border-radius:2px;opacity:.6;}
+  .upg-row{display:flex;gap:6px;margin-top:6px;}
+  .upg-branch{flex:1;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:8px;padding:6px;}
+  .upg-branch .bt{font-size:11px;color:var(--gold);font-weight:bold;text-align:center;margin-bottom:4px;}
+  .pip{height:7px;border-radius:4px;background:#5b4a32;margin:2px 0;}
+  .pip.on{background:var(--accent);}
+
+  /* ---------- Minimap ---------- */
+  #miniWrap{position:fixed;right:10px;top:64px;width:140px;height:140px;background:var(--panelbg);
+    border:2px solid var(--line);border-radius:10px;z-index:20;padding:4px;box-shadow:0 4px 10px rgba(0,0,0,.4);}
+  #minimap{width:100%;height:100%;border-radius:6px;display:block;}
+
+  /* ---------- Toast / wave banner ---------- */
+  #banner{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) scale(.8);
+    font-size:42px;font-weight:bold;color:var(--gold);text-shadow:0 3px 0 #1d140b,0 0 22px rgba(242,193,78,.5);
+    z-index:30;opacity:0;pointer-events:none;transition:opacity .3s, transform .3s;text-align:center;}
+  #banner.show{opacity:1;transform:translate(-50%,-50%) scale(1);}
+  #toast{position:fixed;bottom:96px;left:50%;transform:translateX(-50%);background:var(--panelbg);
+    border:2px solid var(--line);border-radius:10px;padding:8px 16px;z-index:28;opacity:0;
+    transition:opacity .25s;pointer-events:none;font-weight:bold;}
+  #toast.show{opacity:1;}
+
+  /* ---------- Overlays / menus ---------- */
+  .overlay{position:fixed;inset:0;background:radial-gradient(ellipse at center,rgba(20,14,8,.82),rgba(8,6,3,.96));
+    z-index:50;display:none;align-items:center;justify-content:center;flex-direction:column;}
+  .overlay.show{display:flex;}
+  .panel{background:linear-gradient(180deg,#3c2c1a,#241910);
+    border:3px solid var(--line);border-radius:18px;padding:24px;max-width:840px;width:92%;max-height:88vh;overflow:auto;
+    box-shadow:0 18px 50px rgba(0,0,0,.6);}
+  .title{font-size:40px;color:var(--gold);text-align:center;margin:0 0 4px;
+    text-shadow:0 3px 0 #1d140b;letter-spacing:1px;}
+  .subtitle{text-align:center;color:var(--parch2);margin:0 0 18px;}
+  .grid{display:grid;gap:12px;}
+  .map-card{cursor:pointer;background:rgba(0,0,0,.28);border:2px solid var(--line);border-radius:14px;
+    padding:14px;transition:transform .08s,border-color .1s;}
+  .map-card:hover{transform:translateY(-3px);border-color:var(--gold);}
+  .map-card.locked{opacity:.45;cursor:not-allowed;}
+  .map-card h4{margin:0 0 4px;color:var(--gold);}
+  .map-card p{margin:0;font-size:13px;color:var(--parch2);}
+  .swatch{height:54px;border-radius:8px;margin-bottom:8px;border:1px solid rgba(0,0,0,.4);}
+  .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:14px;}
+  .tech-node{cursor:pointer;background:rgba(0,0,0,.3);border:2px solid var(--line);border-radius:12px;
+    padding:10px;transition:border-color .1s;position:relative;}
+  .tech-node:hover{border-color:var(--gold);}
+  .tech-node.owned{border-color:var(--accent);background:rgba(127,176,105,.18);}
+  .tech-node.locked{opacity:.5;}
+  .tech-node h5{margin:0 0 4px;font-size:14px;color:var(--gold);}
+  .tech-node p{margin:0;font-size:12px;color:var(--parch2);}
+  .tech-node .cost{margin-top:6px;font-size:12px;font-weight:bold;color:#8fd3ff;}
+  .tabs{display:flex;gap:8px;justify-content:center;margin-bottom:14px;flex-wrap:wrap;}
+  .tab{cursor:pointer;padding:6px 14px;border-radius:20px;border:2px solid var(--line);background:rgba(0,0,0,.25);font-weight:bold;}
+  .tab.active{background:linear-gradient(var(--gold),var(--gold2));color:#3a2a1a;border-color:var(--gold2);}
+
+  #loading{position:fixed;inset:0;z-index:80;background:#0c1410;display:flex;align-items:center;
+    justify-content:center;flex-direction:column;gap:14px;}
+  .spinner{width:46px;height:46px;border:5px solid #2a3a2a;border-top-color:var(--gold);border-radius:50%;
+    animation:spin 1s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  .hint{font-size:13px;color:var(--parch2);text-align:center;max-width:520px;line-height:1.5;}
+
+  #topRight{position:fixed;top:8px;right:160px;display:flex;gap:8px;z-index:21;}
+  @media (max-width:760px){
+    #miniWrap{width:104px;height:104px;}
+    #topRight{right:118px;}
+    .tower-card{width:62px;}
+    .badge{min-width:52px;padding:5px 8px;font-size:13px;}
+    .title{font-size:30px;}
+  }
+  .kbd{display:inline-block;background:#1d140b;border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:12px;}
+</style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div class="badge gold"><span class="ic">🪙</span><span id="hudGold">0</span></div>
+    <div class="badge lives"><span class="ic">❤️</span><span id="hudLives">20</span></div>
+    <div class="badge wave"><span class="ic">🌊</span><span id="hudWave">0/0</span></div>
+    <div class="badge crystal"><span class="ic">💎</span><span id="hudCrystal">0</span></div>
+    <div class="spacer"></div>
+  </div>
+
+  <div id="topRight">
+    <button class="btn small" id="btnStartWave">▶ Start Wave</button>
+    <button class="btn small" id="btnSpeed">1×</button>
+    <button class="btn small" id="btnPause">⏸</button>
+    <button class="btn small" id="btnMenu">☰ Menu</button>
+  </div>
+
+  <!-- Minimap -->
+  <div id="miniWrap"><canvas id="minimap" width="140" height="140"></canvas></div>
+
+  <!-- Side build/upgrade panel -->
+  <div id="sidePanel"></div>
+
+  <!-- Ability rail -->
+  <div id="abilityRail"></div>
+
+  <!-- Tower dock -->
+  <div id="dock"></div>
+
+  <!-- banners -->
+  <div id="banner"></div>
+  <div id="toast"></div>
+
+  <!-- Main menu -->
+  <div class="overlay show" id="menuOverlay">
+    <div class="panel">
+      <h1 class="title">⚔️ Kingdom Siege</h1>
+      <p class="subtitle">A Top-Down Tower Defense — defend the realm across five regions.</p>
+      <div class="tabs">
+        <div class="tab active" data-tab="campaign">Campaign</div>
+        <div class="tab" data-tab="endless">Endless</div>
+        <div class="tab" data-tab="challenge">Challenges</div>
+        <div class="tab" data-tab="tech">Technology</div>
+        <div class="tab" data-tab="help">How to Play</div>
+      </div>
+      <div id="tabContent"></div>
+    </div>
+  </div>
+
+  <!-- Pause / result overlay -->
+  <div class="overlay" id="resultOverlay">
+    <div class="panel" style="max-width:480px;text-align:center;">
+      <h1 class="title" id="resultTitle">Paused</h1>
+      <p class="subtitle" id="resultText"></p>
+      <div id="resultRewards"></div>
+      <div class="row">
+        <button class="btn primary" id="btnResume">Resume</button>
+        <button class="btn" id="btnRestart">Restart</button>
+        <button class="btn danger" id="btnQuit">Quit to Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="loading">
+    <div class="spinner"></div>
+    <div class="hint">Forging the kingdom… loading Three.js</div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
